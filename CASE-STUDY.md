@@ -530,6 +530,40 @@ receivers (typesugar PR #86's open decision) mistake neverthrow's `Result`
 for fp's. F12 fixed the collision that showed up (an import named like a
 method); generic extension receivers weren't exercised.
 
+### After Stage 6: F9, F10 and F16 resolved (Dean, 2026-11-14)
+
+Dean chose to fix F9 and F16 in typesugar and to ship F10's instances as
+real objects. With typesugar `738d4f2d`
+([typesugar#108](https://github.com/typesugar/typesugar/pull/108)), the
+consumer's compiled code imports nothing from `@typesugar/std`
+(`case-study/results/stage-3/consumer-sugar.expanded.ts`):
+
+- **F9:** `import "@typesugar/std/syntax/do"` is removed after expansion,
+  as `syntax/match`'s already was. A static-style instance a comprehension
+  calls is still imported by name.
+- **F16:** a nested `match()` compiles to a decision tree. It tests
+  `"value" in _r` once, binds `const _value = _r.value` (which TypeScript
+  narrows), branches on it, and leaves the last arm at each level untested.
+  When coverage is proven there is no `MatchError` throw and no import.
+  - Matches it can't express as a tree keep the flat output: a guard
+    between arms, an optional discriminant key such as fp's `Left` with
+    `right?: undefined`, or literal payloads.
+  - Written by a subagent and reviewed here.
+- **F10:** see the finding; neverthrow's JavaScript is no longer
+  byte-identical to v8.2.0, by the instances' 1,756 bytes.
+- **Follow-up bugs found while testing these with the real `@typesugar/std`**
+  (the same PR):
+  - **The macro:** `match` through a namespace import (`std.match(v, h)`,
+    `std.match(v).case(…)`, and the extension call `sh.match(h)`) failed
+    with "Fluent match chain does not root in a call expression".
+  - **`typesugar check`:** it reported a namespace-rooted chain's bindings
+    as undefined.
+  - **A regression in my own fix:** `sh.match(h)` with a bare import had
+    become a chain root resolved by name (TS9216).
+
+  All fixed, with tests that failed first; `typesugar check` is clean on
+  both import forms.
+
 ## Findings
 
 _typesugar bugs, gaps and design lessons, and method notes, each with its
@@ -623,7 +657,7 @@ superseded, not deleted._
   `match: switch` case patterns, and still reported in arm results and
   everywhere else. Same commit as F7, failing tests first
   (`diagnostic-suppression-rules.test.ts`).
-- **F9 (cost, open; a design question): the do-notation activation import
+- **F9 (cost; fixed in typesugar#108 after Stage 6): the do-notation activation import
   stays in the output.** `import "@typesugar/std/syntax/do"` is still there
   after expansion and loads two small chunks of std's own instances (about
   2.5 KB, no further dependencies; `@typesugar/std` declares `sideEffects:
@@ -726,7 +760,7 @@ superseded, not deleted._
   - **Decision:** a macro to compile `fromThrowable` isn't worth building.
   - **Evidence:** `case-study/results/stage-5/fromthrowable.md`.
 
-- **F16 (generated code, open): a nested `match()` keeps a test on every
+- **F16 (generated code; fixed in typesugar#108 after Stage 6): a nested `match()` keeps a test on every
   arm and adds a runtime import.**
   - **Shape:** `Ok(Ok(v))` / `Ok(Err(e))` / `Err(e)` compiles to three
     independent tests:
@@ -757,11 +791,26 @@ superseded, not deleted._
     (+7–26%); none rests on a single delta under 10%.
   - **Evidence:** `case-study/results/calibration-v8.2.0-a-a/summary.md`.
 
+- **F18 (gap, open): an extension call's callbacks get no contextual
+  type.**
+  - **Symptom:** `shape.match({ circle: (c) => c.r, … })` on a value with no
+    `match` member type-checks `c` as implicitly `any` (TS7006 under
+    `strict`), with a bare or a namespace import. The direct `match(shape,
+    {…})` types `c`.
+  - **Cause:** TypeScript sees a call on a missing member, and typesugar's
+    suppression of that member error leaves the callbacks untyped.
+  - **Scope:** it affects every extension method that takes a callback, not
+    only `match`.
+  - **Workaround:** annotate the parameters.
+  - **Not filed.**
+
 ## Follow-ups outside this fork
 
 - Turf fork: F2's `pack.sh` fix is applied (Turf `stage-3`, `147fdfd6e`).
 - typesugar: F3's fix is merged
   ([typesugar#87](https://github.com/typesugar/typesugar/pull/87)). F7, F8,
-  F11 and F12 are on branch `neverthrow-case-study-fixes-2`
-  ([typesugar#102](https://github.com/typesugar/typesugar/pull/102)). F1, F4, F9 and F11 are
+  F11 and F12 are merged
+  ([typesugar#102](https://github.com/typesugar/typesugar/pull/102)); F9 and
+  F16 are in [typesugar#108](https://github.com/typesugar/typesugar/pull/108).
+  F18 is not filed. F1, F4, F9 and F11 are
   not filed.
