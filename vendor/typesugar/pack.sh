@@ -62,8 +62,14 @@ fi
 
 # Point the case-study package's dependencies and overrides at the new names.
 REPO="$(cd "$OUT/../.." && pwd)"
-sed -E -i.bak "s#(vendor/typesugar/[a-z-]+-[0-9]+\.[0-9]+\.[0-9]+[^-/\"]*)(-[0-9a-f]{8})?\.tgz#\1-$SHORT.tgz#g" \
-  "$REPO/case-study/package.json"
+# Rewrite the whole name from the packed file, so a version bump is picked up
+# as well as the commit.
+for f in "$OUT"/*.tgz; do
+  name="$(basename "$f")"
+  base="${name%-*-$SHORT.tgz}" # typesugar-core-0.2.0-<sha>.tgz -> typesugar-core
+  sed -E -i.bak "s#vendor/typesugar/$base-[0-9]+\.[0-9]+\.[0-9]+[^/\"]*\.tgz#vendor/typesugar/$name#g" \
+    "$REPO/case-study/package.json"
+done
 rm -f "$REPO/case-study/package.json.bak"
 
 echo "packed ${#PACKAGES[@]} packages from $COMMIT into $OUT"
