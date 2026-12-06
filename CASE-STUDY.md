@@ -566,9 +566,10 @@ consumer's compiled code imports nothing from `@typesugar/std`
 
 ### Stage 7: `match: switch` over `Result`
 
-typesugar `cb4f75c4` (main, with
+typesugar main (`cb4f75c4`, with
 [PEP-065](https://github.com/typesugar/typesugar/blob/main/peps/PEP-065-match-switch-guards-and-tests.md)
-merged) lets a labelled `switch` take patterns as case labels. neverthrow's
+merged; vendored here at the F19 fix, `b722c993`) lets a labelled
+`switch` take patterns as case labels. neverthrow's
 `Ok`/`Err` instances work there unchanged
 (`case-study/consumer/src/switch.ts`, tests in
 `tests/typesugar/switch.test.ts`):
@@ -591,8 +592,9 @@ match: switch (r) {
 - **Output:** a `switch (true)` with `"value" in r` and `"error" in r`
   tests and `const u = r.value` bindings, and no typesugar import
   (`case-study/results/stage-7/switch.expanded.ts`).
-- **Gap:** an object pattern inside an extractor doesn't count towards
-  coverage (F19).
+- **Coverage of nested patterns:** an object pattern inside an extractor
+  didn't count towards coverage (F19); fixed in typesugar, so the three
+  `Err` arms above cover `ParseError` with no catch-all.
 - **Vendoring:** typesugar's packages are now 0.2.0. `pack.sh` rewrote only
   the commit suffix in `case-study/package.json`, so the install failed; it
   now takes each name from the packed file.
@@ -837,16 +839,18 @@ superseded, not deleted._
   - **Workaround:** annotate the parameters.
   - **Not filed.**
 
-- **F19 (gap, open): an object pattern inside an extractor doesn't count
-  towards coverage.**
+- **F19 (gap; fixed in typesugar after Stage 7): an object pattern inside an
+  extractor didn't count towards coverage.**
   - **Symptom:** `Ok(_u)`, `Err({ kind: "parse" })`, `Err({ kind: "range" })`
     cover `Result<User, ParseError>`, but both `match()` and `match: switch`
     report TS9226 ("the scrutinee type is not enumerable").
   - **Cause:** typesugar's coverage engine, shared by both forms; PEP-065
     lists the same limit for `Some`/`None` inside a field, the reverse
     nesting.
-  - **Workaround:** make the last arm `Err(_e)`.
-  - **Not filed.**
+  - **Fix:** the coverage check judges object patterns member by member and
+    field by field, recursively, wherever they appear; a field counts only
+    if it is required on the member. The reverse nesting PEP-065 listed
+    (`{ kind: "slot", value: Some(v) }`) is fixed by the same change.
 
 ## Follow-ups outside this fork
 
@@ -857,4 +861,4 @@ superseded, not deleted._
   ([typesugar#102](https://github.com/typesugar/typesugar/pull/102)); F9 and
   F16 are merged
   ([typesugar#108](https://github.com/typesugar/typesugar/pull/108)).
-  F1, F4, F18 and F19 are not filed.
+  F19 is fixed in [typesugar#121](https://github.com/typesugar/typesugar/pull/121). F1, F4 and F18 are not filed.

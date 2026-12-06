@@ -20,9 +20,8 @@ export function describeSwitch(r: Result<User, ParseError>): string {
         }
     }
 }
-// A nested object pattern inside Err, tested on the discriminant. The last arm
-// is `Err(_e)`, not `Err({ kind: "range" })`: the coverage check doesn't count
-// object patterns inside an extractor (case study F19).
+// Object patterns inside Err, tested on the discriminant. The three Err arms
+// cover ParseError, with no catch-all (F19).
 export function httpStatus(r: Result<User, ParseError>): number {
     switch (true) {
         case "value" in r: {
@@ -34,10 +33,7 @@ export function httpStatus(r: Result<User, ParseError>): number {
             const value = r.error.value;
             return 413;
         }
-        case "error" in r: {
-            const _e = r.error;
-            return 422;
-        }
+        case "error" in r && r.error?.kind === "range": return 422;
     }
 }
 // Control flow the expression form can't express: `continue` and `break`

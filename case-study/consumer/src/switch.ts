@@ -17,9 +17,8 @@ export function describeSwitch(r: Result<User, ParseError>): string {
   }
 }
 
-// A nested object pattern inside Err, tested on the discriminant. The last arm
-// is `Err(_e)`, not `Err({ kind: "range" })`: the coverage check doesn't count
-// object patterns inside an extractor (case study F19).
+// Object patterns inside Err, tested on the discriminant. The three Err arms
+// cover ParseError, with no catch-all (F19).
 export function httpStatus(r: Result<User, ParseError>): number {
   match: switch (r) {
     case Ok(_u):
@@ -28,7 +27,7 @@ export function httpStatus(r: Result<User, ParseError>): number {
       return 400;
     case Err({ kind: "range", value }) && value > 10_000:
       return 413;
-    case Err(_e):
+    case Err({ kind: "range" }):
       return 422;
   }
 }
