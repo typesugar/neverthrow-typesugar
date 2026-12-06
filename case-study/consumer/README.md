@@ -6,6 +6,8 @@ plain TypeScript, and with typesugar. See `CASE-STUDY.md`, Stage 1.
 - `src/pipeline.ts`: plain neverthrow, with no typesugar syntax.
 - `src/sugar.ts`: the same functions with `let:`/`yield:` and `match()`, which only compile with typesugar.
 - `tests/plain/` runs under both configs; `tests/typesugar/` only under typesugar's.
+- `typesugar.config.ts` approves neverthrow's `./macros` entry (written by
+  `typesugar approve-macros`; CASE-STUDY.md, Stage 5).
 
 neverthrow is installed from an `npm pack` tarball of this repo
 (`.pack/neverthrow.tgz`, not committed). typesugar, vitest and TypeScript 5.9

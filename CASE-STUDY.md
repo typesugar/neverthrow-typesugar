@@ -445,7 +445,7 @@ compound test TypeScript doesn't narrow `_r`, so an untested last arm's
 single-level `match()` is as fast as the `.match()` method); the output's
 shape and its new runtime import are (F16).
 
-### Stage 5 (partial): `fromThrowable` measured; `ok`/`err` waits on typesugar#101
+### Stage 5: `fromThrowable` measured; `ok`/`err` through a `./macros` entry
 
 **`fromThrowable`: compiling a wrapper to an inline `try`/`catch` would gain
 7–18%, so it isn't built (F15).** The consumer benchmark compares a
@@ -464,21 +464,50 @@ call without throws. So the wrapper is a small part of the cost when anything
 throws. When nothing throws, the
 wrapper costs about 7%.
 
-**`ok`/`err` and return-type specialisation: deferred.** The by-name checks
-this stage was going to test are fixed by
-[typesugar#101](https://github.com/typesugar/typesugar/pull/101) (from this
-study; not merged):
+**`ok`/`err` and return-type specialisation: neverthrow can register, and
+the rewrite runs, but only on code that doesn't type-check (F20, F21).**
+This half went ahead once
+[typesugar#101](https://github.com/typesugar/typesugar/pull/101) merged.
+neverthrow now has a `./macros` entry, `macros.js`. It is a small
+hand-written CommonJS file, so neverthrow's own Rollup and TypeScript 4.7
+build is unchanged:
 
-- Return-type specialisation used to pick its algebra by a type's printed
-  name, and rewrite every call spelled `ok(…)`/`err(…)`/`Result.ok(…)`.
-- #101 matches the Result types it may rewrite by declaration.
-- Its tests pin that a neverthrow-shaped `type Result = Ok | Err` with its
-  own `ok`/`err` is left untouched.
+```js
+const { registerResultSource } = require("@typesugar/macros");
+registerResultSource({
+  name: "neverthrow Result",
+  type: { module: "neverthrow", name: "Result" },
+  ok: [{ module: "neverthrow", name: "ok" }],
+  err: [{ module: "neverthrow", name: "err" }],
+});
+```
 
-Registering neverthrow's `Result` as a source for that specialisation would
-need typesugar code that runs at build time. That would be neverthrow's first
-`./macros` entry, and the first third-party package to go through PEP-055's
-`approve-macros`. It builds on #101's new API, so it waits for that to merge.
+`package.json` points typesugar at it (`"typesugar": { "macros": "./macros" }`)
+and lists `@typesugar/macros` as an optional peer dependency, so plain users
+install nothing new.
+
+- **Approval:** the first `typesugar check` in the consumer refused to run
+  the entry, naming neverthrow and `typesugar approve-macros`. Running that
+  wrote `case-study/consumer/typesugar.config.ts`
+  (`allowedMacroPackages: ["neverthrow"]`). This is the first third-party
+  package to go through the gate, and it worked as documented.
+- **The registration was lost (F20).** The entry is loaded with
+  `require()`, so it registered into the CommonJS copy of
+  `@typesugar/macros`, while the transformer reads the ESM copy. Nothing was
+  rewritten. typesugar's own Option and Either algebras had the same
+  problem. Fixed in
+  [typesugar#124](https://github.com/typesugar/typesugar/pull/124).
+- **With F20 fixed, the rewrite runs.** `const o: Option<number> =
+  half(4)` compiles to a specialised `(n) => (n % 2 ? null : n / 2)`, and a
+  `Promise` target to `Promise.reject`/`Promise.resolve`
+  (`case-study/results/stage-5/return-type-specialisation.expanded.ts`).
+- **But the source doesn't type-check (F21).** `typesugar check` reports
+  TS2322 on that line, because a neverthrow `Result` isn't assignable to
+  `Option` or `Promise`. For a class-based Result the rewrite only applies
+  to code that fails the type check, so it isn't usable as it stands.
+
+Vendored here at `31fc6798`: a local, unpushed merge of the #121 and #124
+heads, to be replaced by typesugar main once both merge.
 
 ### Stage 6: `ResultAsync`
 
@@ -852,6 +881,33 @@ superseded, not deleted._
     if it is required on the member. The reverse nesting PEP-065 listed
     (`{ kind: "slot", value: Some(v) }`) is fixed by the same change.
 
+- **F20 (bug; fixed in typesugar#124): a `./macros` entry's registrations
+  were never seen.**
+  - **Cause:** the macro loader `require()`s the entry, so it registers into
+    the CommonJS builds of `@typesugar/core` and `@typesugar/macros`; the
+    transformer is ESM and reads the ESM builds. Six registries were
+    module-level `Map`s, one per copy.
+  - **Effect:** return-type specialisation never ran in an installed
+    project, for neverthrow's source and for fp's own Option/Either
+    algebras. typesugar's tests register in-process, so they missed it.
+  - **Fix:** the registries live on `globalThis`, as the macro registry
+    and instance scanner already did. A test loads both builds and
+    registers through one, reading through the other.
+
+- **F21 (design gap, open): return-type specialisation only rewrites code
+  that doesn't type-check.**
+  - **Symptom:** `const o: Option<number> = half(4)`, with `half` returning
+    a neverthrow `Result`, is rewritten correctly, but `typesugar check`
+    still reports TS2322 there.
+  - **Cause:** the rewrite needs the call's declared type to differ from
+    its target, and nothing suppresses the resulting assignability error.
+    A structurally compatible Result could pass; neverthrow's classes
+    can't.
+  - **Options:** a suppression rule for exactly the calls the rewrite
+    handles, or leave it to PEP-062 Wave 4, which plans to replace this
+    mechanism with `ApplicativeError` instances.
+  - **Not filed.**
+
 ## Follow-ups outside this fork
 
 - Turf fork: F2's `pack.sh` fix is applied (Turf `stage-3`, `147fdfd6e`).
@@ -861,4 +917,7 @@ superseded, not deleted._
   ([typesugar#102](https://github.com/typesugar/typesugar/pull/102)); F9 and
   F16 are merged
   ([typesugar#108](https://github.com/typesugar/typesugar/pull/108)).
-  F19 is fixed in [typesugar#121](https://github.com/typesugar/typesugar/pull/121). F1, F4 and F18 are not filed.
+  F19 is fixed in
+  [typesugar#121](https://github.com/typesugar/typesugar/pull/121) and F20
+  in [typesugar#124](https://github.com/typesugar/typesugar/pull/124), both
+  open. F1, F4, F18 and F21 are not filed.
