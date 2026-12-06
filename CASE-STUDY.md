@@ -564,6 +564,39 @@ consumer's compiled code imports nothing from `@typesugar/std`
   All fixed, with tests that failed first; `typesugar check` is clean on
   both import forms.
 
+### Stage 7: `match: switch` over `Result`
+
+typesugar `cb4f75c4` (main, with
+[PEP-065](https://github.com/typesugar/typesugar/blob/main/peps/PEP-065-match-switch-guards-and-tests.md)
+merged) lets a labelled `switch` take patterns as case labels. neverthrow's
+`Ok`/`Err` instances work there unchanged
+(`case-study/consumer/src/switch.ts`, tests in
+`tests/typesugar/switch.test.ts`):
+
+```ts
+match: switch (r) {
+  case Ok(u) && u.id >= 100:
+    return `big user ${u.id}`;
+  case Ok(u):
+    return `user ${u.id}`;
+  case Err(e):
+    return `error ${e.kind}`;
+}
+```
+
+- **What it adds over `match()`:** arm bodies are statements, so an arm can
+  `return` from the function, or `continue` and `break` an enclosing loop.
+  Guards (`case P && cond:`), nested extractors (`Ok(Err(e))`) and object
+  patterns inside an extractor (`Err({ kind: "range", value })`) all work.
+- **Output:** a `switch (true)` with `"value" in r` and `"error" in r`
+  tests and `const u = r.value` bindings, and no typesugar import
+  (`case-study/results/stage-7/switch.expanded.ts`).
+- **Gap:** an object pattern inside an extractor doesn't count towards
+  coverage (F19).
+- **Vendoring:** typesugar's packages are now 0.2.0. `pack.sh` rewrote only
+  the commit suffix in `case-study/package.json`, so the install failed; it
+  now takes each name from the packed file.
+
 ## Findings
 
 _typesugar bugs, gaps and design lessons, and method notes, each with its
@@ -804,6 +837,17 @@ superseded, not deleted._
   - **Workaround:** annotate the parameters.
   - **Not filed.**
 
+- **F19 (gap, open): an object pattern inside an extractor doesn't count
+  towards coverage.**
+  - **Symptom:** `Ok(_u)`, `Err({ kind: "parse" })`, `Err({ kind: "range" })`
+    cover `Result<User, ParseError>`, but both `match()` and `match: switch`
+    report TS9226 ("the scrutinee type is not enumerable").
+  - **Cause:** typesugar's coverage engine, shared by both forms; PEP-065
+    lists the same limit for `Some`/`None` inside a field, the reverse
+    nesting.
+  - **Workaround:** make the last arm `Err(_e)`.
+  - **Not filed.**
+
 ## Follow-ups outside this fork
 
 - Turf fork: F2's `pack.sh` fix is applied (Turf `stage-3`, `147fdfd6e`).
@@ -811,6 +855,6 @@ superseded, not deleted._
   ([typesugar#87](https://github.com/typesugar/typesugar/pull/87)). F7, F8,
   F11 and F12 are merged
   ([typesugar#102](https://github.com/typesugar/typesugar/pull/102)); F9 and
-  F16 are in [typesugar#108](https://github.com/typesugar/typesugar/pull/108).
-  F18 is not filed. F1, F4, F9 and F11 are
-  not filed.
+  F16 are merged
+  ([typesugar#108](https://github.com/typesugar/typesugar/pull/108)).
+  F1, F4, F18 and F19 are not filed.
